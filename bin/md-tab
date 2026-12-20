@@ -77,8 +77,13 @@ if [[ -n "$linear" ]]; then
     } >"${issue_file}.tmp"
     mv "${issue_file}.tmp" "$issue_file"
     echo "md-tab: ${linear_id} not in corkboard; placeholder written to ${issue_file} (populate via Linear MCP)" >&2
-    if [[ -n "$task" && ( "$agent" == "claude" || "$agent" == "omp" || "$agent" == "oh-my-pi" || "$agent" == "oh my pi" ) ]]; then
-      task="${task}"$'\n\n'"Also fetch Linear issue ${linear_id} via the Linear MCP and write it as Markdown to ${issue_file} so the Markdown panel updates."
+    if [[ "$agent" == "claude" || "$agent" == "omp" || "$agent" == "oh-my-pi" || "$agent" == "oh my pi" ]]; then
+      mcp_prompt="Fetch Linear issue ${linear_id} via the Linear MCP and write it as Markdown to ${issue_file} so the Markdown panel updates."
+      if [[ -n "$task" ]]; then
+        task="${task}"$'\n\n'"${mcp_prompt}"
+      else
+        task="$mcp_prompt"
+      fi
     fi
   fi
 fi

@@ -14,7 +14,7 @@ md-tab [--name N] [--file /abs/file.md] [--linear ID|URL] [--agent claude|omp] [
 - Pass **absolute paths** for `--file` and `--folder`.
 - `--agent` defaults to `claude`; `oh-my-pi` and `"oh my pi"` normalize to `omp`.
 - `--model` and `--trust` apply only to `claude` and `omp`; other agents exit `2`.
-- `--linear ID|URL` renders the issue to `${TMPDIR:-/tmp}/md-tab-linear-<ID>.md` and opens it in the Markdown panel (or splits it below `--file` when both are given). It reads `corkboard show <ID> --json` first; if missing, it writes a placeholder and (when `--task` is set for `claude`/`omp`) appends an instruction telling the agent to fetch it via Linear MCP and overwrite that file (the panel watches and live-reloads it).
+- `--linear ID|URL` renders the issue to `${TMPDIR:-/tmp}/md-tab-linear-<ID>.md` and opens it in the Markdown panel (or splits it below `--file` when both are given). It reads `corkboard show <ID> --json` first; if missing, it writes a placeholder and (for `claude`/`omp`, with or without `--task`) instructs the agent to fetch it via Linear MCP and overwrite that file (the panel watches and live-reloads it).
 - When running from an agent that already has Linear MCP tools and `corkboard` lacks the issue, fetch it with Linear MCP yourself and write the Markdown to `/tmp/md-tab-linear-<ID>.md` (or pass it with `--file`) so the panel opens populated immediately.
 - `--name` defaults to the lowercase issue ID when `--linear` is passed without `--name`.
 - `--trust` maps to `--auto-approve` on `omp`, and `--dangerously-skip-permissions` on `claude` (skips tool prompts only; it does not pre-accept Claude's per-folder trust dialog).

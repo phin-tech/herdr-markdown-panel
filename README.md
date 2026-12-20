@@ -46,7 +46,7 @@ To open a file from a script, pass it as a prop: `herdr-app do pane.split --dire
 
 - `--agent`: `claude` (default), `omp` (aliases: `oh-my-pi`, `"oh my pi"`), or any command.
 - `--model`: passes `--model <MODEL>` to `claude` or `omp`.
-- `--linear`: accepts an issue ID or Linear URL (e.g. `MLE-787`), renders it via `corkboard show --json` when cached locally, or writes a placeholder that `claude`/`omp` populates via Linear MCP (the panel live-reloads). Opens in the Markdown panel, or below `--file` when both are passed.
+- `--linear`: accepts an issue ID or Linear URL (e.g. `MLE-787`), renders it via `corkboard show --json` when cached locally, or writes a placeholder and prompts `claude`/`omp` to populate it via Linear MCP (the panel live-reloads). Opens in the Markdown panel, or below `--file` when both are passed.
 - `--trust`: passes `--auto-approve` to `omp` or `--dangerously-skip-permissions` to `claude`.
 
 An agent skill for `md-tab` lives at `skills/md-tab/SKILL.md`; symlink `skills/md-tab` into `~/.agents/skills/md-tab` to install it.
