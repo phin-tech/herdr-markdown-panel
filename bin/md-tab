@@ -2,23 +2,49 @@
 # Build a tab: agent on the left, Markdown panel on the right, shell under the agent.
 set -euo pipefail
 
-usage() { echo "usage: md-tab [--name N] [--file /abs/file.md] [--agent claude] [--task TEXT] [--folder DIR]" >&2; exit 2; }
+usage() { echo "usage: md-tab [--name N] [--file /abs/file.md] [--agent claude|omp] [--model MODEL] [--trust] [--task TEXT] [--folder DIR]" >&2; exit 2; }
 
-name="" file="" agent="claude" task="" folder="$PWD"
+name="" file="" agent="claude" model="" trust=0 task="" folder="$PWD"
 while (($#)); do
   case "$1" in
-    --name) name="$2" ;; --file) file="$2" ;; --agent) agent="$2" ;;
-    --task) task="$2" ;; --folder) folder="$2" ;; *) usage ;;
+    --name) (($# >= 2)) || usage; name="$2"; shift 2 ;;
+    --file) (($# >= 2)) || usage; file="$2"; shift 2 ;;
+    --agent) (($# >= 2)) || usage; agent="$2"; shift 2 ;;
+    --model) (($# >= 2)) || usage; model="$2"; shift 2 ;;
+    --trust) trust=1; shift ;;
+    --task) (($# >= 2)) || usage; task="$2"; shift 2 ;;
+    --folder) (($# >= 2)) || usage; folder="$2"; shift 2 ;;
+    -h|--help) usage ;;
+    *) usage ;;
   esac
-  shift 2 || usage
 done
+
+case "$agent" in
+  "oh my pi"|oh-my-pi) agent="omp" ;;
+esac
+
+argv=("$agent")
+if [[ -n "$model" ]]; then
+  case "$agent" in
+    omp|claude) argv+=(--model "$model") ;;
+    *) echo "md-tab: --model is only supported for claude and omp (got: $agent)" >&2; exit 2 ;;
+  esac
+fi
+if ((trust)); then
+  case "$agent" in
+    omp) argv+=(--auto-approve) ;;
+    claude) argv+=(--dangerously-skip-permissions) ;;
+    *) echo "md-tab: --trust is only supported for claude and omp (got: $agent)" >&2; exit 2 ;;
+  esac
+fi
+argv_json=$(jq -cn '$ARGS.positional' --args -- "${argv[@]}")
 
 # Explicit space and pane: the focused ones may not be where this was run from.
 here=$(herdr-app ls | jq -c --arg t "${HC_TERMINAL_ID:-}" \
   '[.spaces[] | . as $s | .tabs[].terminals[] | select(.terminal == $t) | {space: $s.id}] | first // {}')
 space=$(jq -r '.space // empty' <<<"$here")
 
-args=(tab.new --argv "$(jq -cn --arg a "$agent" '[$a]')" --folder "$folder")
+args=(tab.new --argv "$argv_json" --folder "$folder")
 [[ -n "$name" ]] && args+=(--name "$name")
 [[ -n "$task" ]] && args+=(--task "$task")
 [[ -n "$space" ]] && args+=(--space "$space")

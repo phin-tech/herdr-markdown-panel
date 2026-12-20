@@ -42,7 +42,11 @@ To keep the panel in every tab, dock it in a layout as a block with `"content": 
 
 To open a file from a script, pass it as a prop: `herdr-app do pane.split --direction right --mod markdown-panel --props '{"file":"/abs/path.md"}'`. The same works for `tab.new`.
 
-`bin/md-tab` builds a whole tab (agent, panel, shell) from the shell: `md-tab --name review --file /abs/doc.md --agent claude --task "..."`. Link it onto your PATH.
+`bin/md-tab` builds a whole tab (agent, panel, shell) from the shell: `md-tab --name review --file /abs/doc.md --agent omp --model deepseek --trust --task "..."`. Link it onto your PATH.
+
+- `--agent`: `claude` (default), `omp` (aliases: `oh-my-pi`, `"oh my pi"`), or any command.
+- `--model`: passes `--model <MODEL>` to `claude` or `omp`.
+- `--trust`: passes `--auto-approve` to `omp` or `--dangerously-skip-permissions` to `claude`.
 
 To open a file from outside, write its absolute path to `~/.config/herdr-app/data/kanso-open/<name>.path`, then open the panel.
 
