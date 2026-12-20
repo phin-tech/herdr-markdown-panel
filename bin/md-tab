@@ -2,13 +2,45 @@
 # Build a tab: agent on the left, Markdown panel on the right, shell under the agent.
 set -euo pipefail
 
-usage() { echo "usage: md-tab [--name N] [--file /abs/file.md] [--agent claude|omp] [--model MODEL] [--trust] [--task TEXT] [--folder DIR]" >&2; exit 2; }
+usage() { echo "usage: md-tab [--name N] [--file /abs/file.md] [--linear ID|URL] [--agent claude|omp] [--model MODEL] [--trust] [--task TEXT] [--folder DIR]" >&2; exit 2; }
 
-name="" file="" agent="claude" model="" trust=0 task="" folder="$PWD"
+render_linear_json() {
+  jq -r '
+    def row($k; $v): if ($v // "") != "" then "| \($k) | \($v) |" else empty end;
+    [
+      "# \(.identifier) — \(.title)",
+      "",
+      "| Field | Value |",
+      "| --- | --- |",
+      row("State"; .state),
+      row("Priority"; .priority),
+      row("Assignee"; .assignee),
+      row("Team"; .team),
+      row("Project"; .project),
+      row("Milestone"; .milestone),
+      row("Criteria"; .checked),
+      (if (.url // "") != "" then "| Linear | [\(.identifier)](\(.url)) |" else empty end),
+      (if (.link // "") != "" then "| Corkboard | [Open in Corkboard](\(.link)) |" else empty end),
+      (if (.description // "") != "" then ("", .description) else empty end),
+      (if ((.criteria // []) | length) > 0 then
+        ("", "## Criteria", "", (.criteria[] | "- [\(if .done then "x" else " " end)] \(.text)"))
+      else empty end),
+      (if ((.links // []) | length) > 0 then
+        ("", "## Links", "", (.links[] | "- **\(.link)**: \(.identifier) — \(.title)"))
+      else empty end),
+      (if ((.comments // []) | length) > 0 then
+        ("", "## Comments", "", (.comments[] | "### \(.author // "Unknown") (\(.created // ""))\n\n\(.body // "")\n"))
+      else empty end)
+    ] | join("\n")
+  '
+}
+
+name="" file="" linear="" agent="claude" model="" trust=0 task="" folder="$PWD"
 while (($#)); do
   case "$1" in
     --name) (($# >= 2)) || usage; name="$2"; shift 2 ;;
     --file) (($# >= 2)) || usage; file="$2"; shift 2 ;;
+    --linear) (($# >= 2)) || usage; linear="$2"; shift 2 ;;
     --agent) (($# >= 2)) || usage; agent="$2"; shift 2 ;;
     --model) (($# >= 2)) || usage; model="$2"; shift 2 ;;
     --trust) trust=1; shift ;;
@@ -18,6 +50,38 @@ while (($#)); do
     *) usage ;;
   esac
 done
+
+issue_file="" linear_id=""
+if [[ -n "$linear" ]]; then
+  if [[ "$linear" =~ ([A-Za-z][A-Za-z0-9]*-[0-9]+) ]]; then
+    linear_id=$(printf '%s' "${BASH_REMATCH[1]}" | tr '[:lower:]' '[:upper:]')
+  else
+    echo "md-tab: --linear expects an issue ID or Linear URL (got: $linear)" >&2
+    exit 2
+  fi
+  [[ -n "$name" ]] || name=$(printf '%s' "$linear_id" | tr '[:upper:]' '[:lower:]')
+  tmpdir="${TMPDIR:-/tmp}"
+  issue_file="${tmpdir%/}/md-tab-linear-${linear_id}.md"
+  if command -v corkboard >/dev/null 2>&1 && issue_json=$(corkboard show "$linear_id" --json 2>/dev/null); then
+    render_linear_json <<<"$issue_json" >"${issue_file}.tmp"
+    mv "${issue_file}.tmp" "$issue_file"
+  else
+    {
+      echo "# ${linear_id}"
+      echo
+      if [[ "$linear" == http* ]]; then
+        echo "Linear: ${linear}"
+        echo
+      fi
+      echo "_Not found in Corkboard's local copy. Fetch \`${linear_id}\` via Linear MCP and overwrite \`${issue_file}\` to populate this panel._"
+    } >"${issue_file}.tmp"
+    mv "${issue_file}.tmp" "$issue_file"
+    echo "md-tab: ${linear_id} not in corkboard; placeholder written to ${issue_file} (populate via Linear MCP)" >&2
+    if [[ -n "$task" && ( "$agent" == "claude" || "$agent" == "omp" || "$agent" == "oh-my-pi" || "$agent" == "oh my pi" ) ]]; then
+      task="${task}"$'\n\n'"Also fetch Linear issue ${linear_id} via the Linear MCP and write it as Markdown to ${issue_file} so the Markdown panel updates."
+    fi
+  fi
+fi
 
 case "$agent" in
   "oh my pi"|oh-my-pi) agent="omp" ;;
@@ -53,8 +117,23 @@ tab=$(jq -r '.tab' <<<"$made")
 terminal=$(jq -r '.terminal' <<<"$made")
 
 pane=$(herdr-app ls | jq -r --arg t "$terminal" '.spaces[].tabs[].terminals[] | select(.terminal == $t) | .pane')
-props=$(jq -cn --arg f "$file" 'if $f == "" then {} else {file: $f} end')
-herdr-app do pane.split --pane "$pane" --direction right --mod markdown-panel --props "$props" >/dev/null
+primary_file="$file"
+secondary_file=""
+if [[ -z "$primary_file" && -n "$issue_file" ]]; then
+  primary_file="$issue_file"
+elif [[ -n "$primary_file" && -n "$issue_file" ]]; then
+  secondary_file="$issue_file"
+fi
+
+props=$(jq -cn --arg f "$primary_file" 'if $f == "" then {} else {file: $f} end')
+split_out=$(herdr-app do pane.split --pane "$pane" --direction right --mod markdown-panel --props "$props")
+if [[ -n "$secondary_file" ]]; then
+  right_pane=$(jq -r '.pane // empty' <<<"$split_out" 2>/dev/null || true)
+  if [[ -n "$right_pane" ]]; then
+    issue_props=$(jq -cn --arg f "$secondary_file" '{file: $f}')
+    herdr-app do pane.split --pane "$right_pane" --direction down --mod markdown-panel --props "$issue_props" >/dev/null
+  fi
+fi
 herdr-app do pane.split --pane "$pane" --direction down >/dev/null
 herdr-app do tab.select --id "$tab" >/dev/null
 echo "$tab"
