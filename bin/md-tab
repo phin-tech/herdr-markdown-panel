@@ -2,7 +2,7 @@
 # Build a tab: agent on the left, Markdown panel on the right, shell under the agent.
 set -euo pipefail
 
-usage() { echo "usage: md-tab [--name N] [--file /abs/file.md] [--linear ID|URL] [--agent claude|omp] [--model MODEL] [--trust] [--task TEXT] [--folder DIR]" >&2; exit 2; }
+usage() { echo "usage: md-tab [--name N] [--file /abs/file.md] [--linear ID|URL] [--agent claude|omp] [--model MODEL] [--trust] [--reply-to ADDR | --no-reply] [--task TEXT] [--folder DIR]" >&2; exit 2; }
 
 render_linear_json() {
   jq -r '
@@ -35,7 +35,7 @@ render_linear_json() {
   '
 }
 
-name="" file="" linear="" agent="claude" model="" trust=0 task="" folder="$PWD"
+name="" file="" linear="" agent="claude" model="" trust=0 reply_to="${HC_TERMINAL_ID:-}" reply_explicit=0 no_reply=0 task="" folder="$PWD"
 while (($#)); do
   case "$1" in
     --name) (($# >= 2)) || usage; name="$2"; shift 2 ;;
@@ -44,12 +44,21 @@ while (($#)); do
     --agent) (($# >= 2)) || usage; agent="$2"; shift 2 ;;
     --model) (($# >= 2)) || usage; model="$2"; shift 2 ;;
     --trust) trust=1; shift ;;
+    --reply-to) (($# >= 2)) || usage; reply_to="$2"; reply_explicit=1; no_reply=0; shift 2 ;;
+    --no-reply) reply_to=""; reply_explicit=0; no_reply=1; shift ;;
     --task) (($# >= 2)) || usage; task="$2"; shift 2 ;;
     --folder) (($# >= 2)) || usage; folder="$2"; shift 2 ;;
     -h|--help) usage ;;
     *) usage ;;
   esac
 done
+
+if ((no_reply)); then
+  reply_to=""
+elif [[ -n "$reply_to" && ! "$reply_to" =~ ^[A-Za-z0-9][A-Za-z0-9._:/-]*$ ]]; then
+  echo "md-tab: --reply-to expects a valid hc terminal address (got: $reply_to)" >&2
+  exit 2
+fi
 
 issue_file="" linear_id=""
 if [[ -n "$linear" ]]; then
@@ -108,6 +117,10 @@ if ((trust)); then
 fi
 argv_json=$(jq -cn '$ARGS.positional' --args -- "${argv[@]}")
 
+if [[ -n "$reply_to" && -n "$task" && ( "$agent" == "claude" || "$agent" == "omp" || "$reply_explicit" -eq 1 ) ]]; then
+  task="${task}"$'\n\n'"When done, stuck, or needing a decision, report back to the calling agent with: hc send ${reply_to} \"<concise summary>\""
+fi
+
 # Explicit space and pane: the focused ones may not be where this was run from.
 here=$(herdr-app ls | jq -c --arg t "${HC_TERMINAL_ID:-}" \
   '[.spaces[] | . as $s | .tabs[].terminals[] | select(.terminal == $t) | {space: $s.id}] | first // {}')
@@ -121,6 +134,10 @@ made=$(herdr-app do "${args[@]}")
 tab=$(jq -r '.tab' <<<"$made")
 terminal=$(jq -r '.terminal' <<<"$made")
 
+if [[ -n "$reply_to" && -n "$terminal" ]] && command -v hc >/dev/null 2>&1; then
+  hc label "$terminal" "md-tab.caller=$reply_to" "md-tab.tab=$tab" >/dev/null 2>&1 || true
+fi
+
 pane=$(herdr-app ls | jq -r --arg t "$terminal" '.spaces[].tabs[].terminals[] | select(.terminal == $t) | .pane')
 primary_file="$file"
 secondary_file=""
@@ -130,12 +147,12 @@ elif [[ -n "$primary_file" && -n "$issue_file" ]]; then
   secondary_file="$issue_file"
 fi
 
-props=$(jq -cn --arg f "$primary_file" 'if $f == "" then {} else {file: $f} end')
+props=$(jq -cn --arg f "$primary_file" --arg c "$reply_to" '(if $f == "" then {} else {file: $f} end) + (if $c == "" then {} else {caller: $c} end)')
 split_out=$(herdr-app do pane.split --pane "$pane" --direction right --mod markdown-panel --props "$props")
 if [[ -n "$secondary_file" ]]; then
   right_pane=$(jq -r '.pane // empty' <<<"$split_out" 2>/dev/null || true)
   if [[ -n "$right_pane" ]]; then
-    issue_props=$(jq -cn --arg f "$secondary_file" '{file: $f}')
+    issue_props=$(jq -cn --arg f "$secondary_file" --arg c "$reply_to" '{file: $f} + (if $c == "" then {} else {caller: $c} end)')
     herdr-app do pane.split --pane "$right_pane" --direction down --mod markdown-panel --props "$issue_props" >/dev/null
   fi
 fi

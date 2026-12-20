@@ -6,7 +6,7 @@ description: Open a Herdr tab with an agent, a Markdown panel, and a shell side 
 `md-tab` creates a 3-pane tab in the current Herdr space (agent left, Markdown panel right, shell below) via `herdr-app do tab.new` and prints the new tab ID.
 
 ```sh
-md-tab [--name N] [--file /abs/file.md] [--linear ID|URL] [--agent claude|omp] [--model MODEL] [--trust] [--task TEXT] [--folder DIR]
+md-tab [--name N] [--file /abs/file.md] [--linear ID|URL] [--agent claude|omp] [--model MODEL] [--trust] [--reply-to ADDR | --no-reply] [--task TEXT] [--folder DIR]
 ```
 
 ## Notes
@@ -18,6 +18,7 @@ md-tab [--name N] [--file /abs/file.md] [--linear ID|URL] [--agent claude|omp] [
 - When running from an agent that already has Linear MCP tools and `corkboard` lacks the issue, fetch it with Linear MCP yourself and write the Markdown to `/tmp/md-tab-linear-<ID>.md` (or pass it with `--file`) so the panel opens populated immediately.
 - `--name` defaults to the lowercase issue ID when `--linear` is passed without `--name`.
 - `--trust` maps to `--auto-approve` on `omp`, and `--dangerously-skip-permissions` on `claude` (skips tool prompts only; it does not pre-accept Claude's per-folder trust dialog).
+- Callback to caller: when `HC_TERMINAL_ID` is set (or `--reply-to ADDR` is passed; disable with `--no-reply`), `md-tab` labels the spawned terminal (`md-tab.caller=<addr>`, `md-tab.tab=<tab>`), passes `caller` to the Markdown panel (enabling its **Reply** button to save and run `hc send <addr>`), and appends `hc send <addr> "<concise summary>"` to `--task`.
 - Terminals run inside `herdr-core` (`hc`), though `md-tab` calls `herdr-app` and prints the tab ID rather than an `hc` address.
 - To launch several repos/plans at once, call `md-tab` once per tab with explicit `--name`, `--file`, `--folder`, and `--task`.
 

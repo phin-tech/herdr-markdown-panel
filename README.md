@@ -47,6 +47,7 @@ To open a file from a script, pass it as a prop: `herdr-app do pane.split --dire
 - `--agent`: `claude` (default), `omp` (aliases: `oh-my-pi`, `"oh my pi"`), or any command.
 - `--model`: passes `--model <MODEL>` to `claude` or `omp`.
 - `--linear`: accepts an issue ID or Linear URL (e.g. `MLE-787`), renders it via `corkboard show --json` when cached locally, or writes a placeholder and prompts `claude`/`omp` to populate it via Linear MCP (the panel live-reloads). Opens in the Markdown panel, or below `--file` when both are passed.
+- `--reply-to ADDR` / `--no-reply`: defaults to `$HC_TERMINAL_ID`. Labels the launched terminal (`md-tab.caller`, `md-tab.tab`), passes `caller` to the Markdown panel (showing a **Reply** button that saves and notifies the caller via `hc send`), and appends a `hc send <ADDR>` reporting line to `--task`.
 - `--trust`: passes `--auto-approve` to `omp` or `--dangerously-skip-permissions` to `claude`.
 
 An agent skill for `md-tab` lives at `skills/md-tab/SKILL.md`; symlink `skills/md-tab` into `~/.agents/skills/md-tab` to install it.

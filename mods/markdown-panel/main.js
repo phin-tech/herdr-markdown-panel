@@ -97,11 +97,14 @@ export function recentIn(listing) {
 
 // An absolute Markdown path given as the pane's `file` prop (pane.split / tab.new {mod, props}).
 export const fileFromProps = (p) => (typeof p?.file === "string" && p.file.startsWith("/") && isMarkdown(p.file) ? p.file : null);
+// An hc terminal address passed as the pane's `caller` prop so the panel can message the calling agent.
+export const callerFromProps = (p) => (typeof p?.caller === "string" && /^[A-Za-z0-9][A-Za-z0-9._:/-]*$/.test(p.caller) ? p.caller : null);
 
 export default class MarkdownPanel extends View {
   init(_props, cx) {
     this.doc = null; this.files = null; this.recent = [];
     this.reviewing = []; // the reviews `md-review` waits on ({ id, path }); their files show Done
+    this.caller = callerFromProps(props());
     this.notice = null;
     const { on, folder } = placeOf(focused(), spaces(), home());
     this.on = on; this.folder = folder;
@@ -283,6 +286,26 @@ export default class MarkdownPanel extends View {
     });
   }
 
+  // Saves the open file and tells the calling terminal (from the `caller` prop) via `hc send`.
+  replyToCaller(cx) {
+    const doc = this.doc, caller = this.caller;
+    if (!doc || !caller) return;
+    cx.spawn(async (cx) => {
+      if (!(await doc.flush())) { cx.notify(); return; }
+      const msg = `Markdown panel update from ${doc.path}`;
+      const r = await exec("hc", ["send", caller, msg]).catch((e) => ({ code: 1, stderr: String(e?.message ?? e) }));
+      if (r.code !== 0) {
+        this.notice = `Could not notify ${caller}: ${(r.stderr || "hc send failed").trim()}`;
+        cx.notify();
+        return;
+      }
+      const note = `Sent to ${caller}`;
+      this.notice = note;
+      cx.notify();
+      cx.timer.after(2500, () => { if (this.notice === note) { this.notice = null; cx.notify(); } });
+    });
+  }
+
   back(cx) {
     const doc = this.doc;
     if (!doc) return;
@@ -369,6 +392,9 @@ export default class MarkdownPanel extends View {
           .child(div().truncate().text_size(11).text_color(t.dim).child(tildePath(doc ? folderOf(doc.path) : this.folder, doc ? doc.on : this.on))))
         .children(doc ? doc.controls(t, "md") : [])
         .when(Boolean(doc) && !doc.editing, (el) => el.child(button("md-refresh", "refresh", "Read again", (cx) => doc.load(cx))))
+        .when(Boolean(doc) && Boolean(this.caller), (el) => el.child(div().id("md-reply").flex_none().px(8).py(3).rounded(6).cursor_pointer().text_size(12)
+          .bg(t.raised).border_1().border_color(t.border).tooltip(`Notify calling agent (${this.caller})`).hover((s) => s.bg(t.hover))
+          .on_click((_e, cx) => this.replyToCaller(cx)).child("Reply")))
         .when(reviewing, (el) => el.child(div().id("md-done").flex_none().px(8).py(3).rounded(6).cursor_pointer().text_size(12)
           .bg(t.raised).border_1().border_color(t.border).tooltip("Review done: tell the agent").hover((s) => s.bg(t.hover))
           .on_click((_e, cx) => this.done(cx)).child("Done")))
