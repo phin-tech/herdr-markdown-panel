@@ -48,6 +48,8 @@ To open a file from a script, pass it as a prop: `herdr-app do pane.split --dire
 - `--model`: passes `--model <MODEL>` to `claude` or `omp`.
 - `--trust`: passes `--auto-approve` to `omp` or `--dangerously-skip-permissions` to `claude`.
 
+An agent skill for `md-tab` lives at `skills/md-tab/SKILL.md`; symlink `skills/md-tab` into `~/.agents/skills/md-tab` to install it.
+
 To open a file from outside, write its absolute path to `~/.config/herdr-app/data/kanso-open/<name>.path`, then open the panel.
 
 ## What it runs
